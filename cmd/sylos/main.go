@@ -26,10 +26,14 @@ func main() {
 	noBrowser := flag.Bool("no-browser", false, "do not open the web UI in a browser")
 	apiOnly := flag.Bool("api-only", false, "serve the API only; do not serve the embedded web UI")
 	port := flag.Int("port", 0, "HTTP port override (default 8086)")
+	dataDir := flag.String("data-dir", "", "data directory (default: <executable-dir>/data, or SYLOS_DATA_DIR)")
 	flag.Parse()
 
-	cfg, err := config.Load()
-	if err != nil {
+	cfg := config.DefaultConfig()
+	if *dataDir != "" {
+		cfg.Runtime.DataDir = *dataDir
+	}
+	if err := cfg.NormalizeRuntime(); err != nil {
 		fmt.Fprintf(os.Stderr, "failed to load config: %v\n", err)
 		os.Exit(1)
 	}
@@ -40,6 +44,7 @@ func main() {
 
 	var staticHandler http.Handler
 	if !*apiOnly {
+		var err error
 		staticHandler, err = sylosui.StaticHandler()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "failed to initialize UI static handler: %v\n", err)

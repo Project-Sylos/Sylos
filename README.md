@@ -21,7 +21,7 @@ By default Sylos:
 
 - Listens on port **8086**
 - Serves the embedded web UI
-- Stores data under the OS app-data directory (`org.sylos.app`)
+- Stores data under `<executable-dir>/data` (portable next to the binary; override with `--data-dir` or `SYLOS_DATA_DIR`)
 - Requires an OS keyring for the install master key
 - Opens a browser when healthy
 
@@ -34,6 +34,7 @@ First launch walks you through creating an admin account.
 | `--no-browser` | Start the server without opening a browser |
 | `--api-only` | Serve the API only (no embedded UI) |
 | `--port PORT` | Override the HTTP port (default 8086) |
+| `--data-dir DIR` | Override the data directory (default: `<executable-dir>/data`) |
 
 There is no `config.yaml`. Defaults are baked into the binary.
 
