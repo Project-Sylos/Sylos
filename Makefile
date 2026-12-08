@@ -6,6 +6,9 @@ DIST_DIR := dist
 OAUTH_ENV := oauth.env
 OAUTH_KEY := oauth.key
 PARENT := $(abspath ..)
+# Release zip version (no leading v). Override: make release VERSION=0.8.0
+# Prefer an exact git tag when present (v0.8.0 → 0.8.0).
+VERSION ?= $(shell git describe --tags --exact-match 2>/dev/null | sed 's/^v//' || echo dev)
 
 # Reveal enc: values from oauth.env using oauth.key for -ldflags bake.
 OAUTH_CMD := go run ../Sylos-API/cmd/oauthenv
@@ -14,7 +17,7 @@ OAUTH_LDFLAGS := $(shell $(OAUTH_CMD) ldflags $(OAUTH_ENV) $(OAUTH_KEY) 2>/dev/n
 # Repos to test before build/release. Paths are relative to this Makefile's parent.
 TEST_REPOS := Sylos Sylos-API Migration-Engine Sylos-FS Spectra Go-Path-Linter
 
-.PHONY: build run ui ui/dist ensure-ui-dist release tidy fmt test test-all clean oauth-genkey oauth-encrypt
+.PHONY: build run ui ui/dist ensure-ui-dist release release-binaries tidy fmt test test-all clean oauth-genkey oauth-encrypt
 
 # SKIP_TESTS=1 skips test-all so you can link a binary from a tree that fails
 # unit tests and point it at other scenarios. Example: make build SKIP_TESTS=1
@@ -55,12 +58,17 @@ ui/dist:
 	fi
 
 # Always gate release on test-all (do not honor SKIP_TESTS).
-release: ensure-ui-dist test-all ui/dist
-	go build -ldflags "$(OAUTH_LDFLAGS)" -o $(BIN) ./cmd/sylos
-	mkdir -p $(DIST_DIR)
-	cp $(BIN) $(DIST_DIR)/
-	cd $(DIST_DIR) && zip -q -r $(APP_NAME)-alpha.zip $(APP_NAME)
-	@echo "wrote $(DIST_DIR)/$(APP_NAME)-alpha.zip"
+release: ensure-ui-dist test-all ui/dist release-binaries
+
+# Cross-compile CGO-free Linux/Windows amd64 zips into dist/. Requires ui/dist.
+release-binaries:
+	@mkdir -p $(DIST_DIR)
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "$(OAUTH_LDFLAGS)" -o $(DIST_DIR)/$(APP_NAME)-linux-amd64 ./cmd/sylos
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "$(OAUTH_LDFLAGS)" -o $(DIST_DIR)/$(APP_NAME)-windows-amd64.exe ./cmd/sylos
+	cd $(DIST_DIR) && zip -q -j $(APP_NAME)-$(VERSION)-linux-amd64.zip $(APP_NAME)-linux-amd64
+	cd $(DIST_DIR) && zip -q -j $(APP_NAME)-$(VERSION)-windows-amd64.zip $(APP_NAME)-windows-amd64.exe
+	@echo "wrote $(DIST_DIR)/$(APP_NAME)-$(VERSION)-linux-amd64.zip"
+	@echo "wrote $(DIST_DIR)/$(APP_NAME)-$(VERSION)-windows-amd64.zip"
 
 # Create oauth.key (32-byte hex). Intended to be committed with oauth.env.
 oauth-genkey:

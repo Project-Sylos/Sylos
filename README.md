@@ -78,9 +78,12 @@ Sylos-FS/               ← filesystem adapters
 make build     # test-all → ui/dist → bin/sylos
 make run       # build + run
 make test-all  # sibling go test suites only
-make release   # build + zip under dist/
+make release   # test-all → UI → linux + windows amd64 zips under dist/
+make release-binaries VERSION=0.8.0  # zip only (needs ui/dist; CGO-free cross-compile)
 make clean
 ```
+
+`make release` / `make release-binaries` produce `sylos-<version>-linux-amd64.zip` and `sylos-<version>-windows-amd64.zip` with `CGO_ENABLED=0` (Windows cross-compile from Linux works). Version comes from an exact git tag (`v0.8.0` → `0.8.0`) or `VERSION=...`.
 
 Compile only needs a filled `internal/ui/dist` for `go:embed`. The `ui/` symlink is a local Vite convenience; a release builds assets from the Sylos-UI sibling.
 

@@ -88,21 +88,33 @@ jobs:
           cache: npm
           cache-dependency-path: Sylos-UI/package-lock.json
 
-      - name: Release (test-all → UI → bake oauth.env → zip)
-        run: make release
+      - name: Release (test-all → UI → bake oauth.env → linux/windows zips)
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            export VERSION="${GITHUB_REF_NAME#v}"
+          else
+            export VERSION=dev
+          fi
+          echo "VERSION=$VERSION"
+          make release
 
-      - name: Upload alpha zip artifact
+      - name: Upload release zip artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: sylos-alpha
-          path: Sylos/dist/sylos-alpha.zip
+          name: sylos-release
+          path: |
+            Sylos/dist/sylos-*-linux-amd64.zip
+            Sylos/dist/sylos-*-windows-amd64.zip
           if-no-files-found: error
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: Sylos/dist/sylos-alpha.zip
+          files: |
+            Sylos/dist/sylos-*-linux-amd64.zip
+            Sylos/dist/sylos-*-windows-amd64.zip
           generate_release_notes: true
+          prerelease: ${{ startsWith(github.ref_name, 'v0.') }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

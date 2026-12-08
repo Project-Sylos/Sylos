@@ -121,7 +121,7 @@ Agents writing or editing Go must follow the no-slop style in [`../../Go-Slop-Fi
 ```bash
 # from Sylos/
 make build && ./bin/sylos
-# friends / alpha: make release → dist/sylos-alpha.zip
+# friends / alpha: make release → dist/sylos-<version>-{linux,windows}-amd64.zip
 ```
 
 UI link: `ui/` → sibling Sylos-UI. API-only / no-browser flags are in [README.md](./README.md).
