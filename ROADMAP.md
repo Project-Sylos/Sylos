@@ -3,8 +3,9 @@
 ### Before Broader Alpha (IT firms / local business testing)
 
 - [x] Switch back to GitHub
-- [x] **FS providers**: add SharePoint, OneDrive, and Box at minimum 
-- [ ] **Autoscaler tuning (overall)**: validate large-scale behavior on all FS classes, ensure performance is optimized and not misbehaving. Add support for lower and upper bounds to prevent autoscaler from exceeding safe/constrained limits, especially for session-based operations (e.g., rate of uploaded/downloaded chunks).
+- [x] **FS providers**: Add and test support for OneDriv, Dropbox, Box, Google Drive, and SFTP, as well as local FS which includes physical disk, network share, FUSE, and WinFSP (SharePoint deferred to beta)
+
+- [x] **Autoscaler tuning (overall)**: validate large-scale behavior on all FS classes, ensure performance is optimized and not misbehaving. Add support for lower and upper bounds to prevent autoscaler from exceeding safe/constrained limits, especially for session-based operations (e.g., rate of uploaded/downloaded chunks).
   - [x] Autoscaler: Local - Physical Disk
     - Verify that scaling works correctly on physical disk access.
     - Confirm lower and upper bounds are enforced.
@@ -13,12 +14,11 @@
     - Ensure bounds logic prevents over/under-scaling.
   - [x] Autoscaler: Local - FUSE
     - Test scaling logic for FUSE (Linux/macOS).
-  - [ ] Autoscaler: Local - WinFSP
+  - [x] Autoscaler: Local - WinFSP
     - Test scaling logic for WinFSP (Windows).
     - Confirm system respects set lower/upper bounds during extended use.
   - [x] Autoscaler: SFTP: Test autoscaler logic with SFTP transfers under load, confirm proper scaling.
   - [x] Autoscaler: OneDrive: Validate autoscaler under heavy operations, adjust bounds to prevent stalls or overload.
-  - [ ] Autoscaler: SharePoint: Large-scale transfer validation, confirm limits are honored.
   - [x] Autoscaler: Dropbox: Ensure autoscaler is behaving optimally, no under/over-scaling, especially for batch uploads/downloads.
   - [x] Autoscaler: Box: Confirm scaling honors limits for upload/download, prevents timeout/stall scenarios.
   - [x] Autoscaler: Google Drive: Test at scale, dial in lower/upper bounds for stable and performant operation.
@@ -27,11 +27,11 @@
 
 - [x] **DB Transfer Security Model**: build a good security model for transferring DB files across Sylos instances so sensitive credential info isn't stored and transferred when exported / uploaded. 
 - [x] **Sign out without breaking active migrations**: Make it so all users can sign out of sylos while an active migration is running, as long as the sylos backend process is not stopped this should not stop any active migrations from running. Separately, they should be able to log in again during an active migration without interrupting it
-- [ ] **New Wiki Article**: Set up wiki article for how to import / export migration DBs
 - [x] **Set up Github Discussions page**: Set up Github's discussion page so that we have sections for the typical things people would want / ask for to get it ready for forum usage for the community before testing starts.
 
 ### After Alpha, Before/Around Beta
 
+- [ ] **SharePoint Support**: large-scale transfer and autoscaler validation; confirm limits are honored for production use
 - [ ] **Installer / uninstaller**: not strictly required (zip/tar works), but wanted for polish
 - [ ] **OTA Updates and post the app on discover store**: OTA updates and post the app on discover store for easier installation and updates. Also for mac os and windows post on their respective app stores. If no app store, have it ping the git repo to see if a more recent version is available to let the user know and then point them to the git repo to download the latest version. Also add a button to turn off notifying for non-critical updates or something.
 - [ ] **Build script**: makefile-style script to build + run tests per-repo, plus a broader integration test runner for pre-release regression checks

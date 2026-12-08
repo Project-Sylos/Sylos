@@ -10,10 +10,10 @@ import (
 	"syscall"
 	"time"
 
-	"codeberg.org/Sylos/Sylos-API/pkg/app"
-	"codeberg.org/Sylos/Sylos-API/pkg/config"
-	"codeberg.org/Sylos/Sylos/internal/browser"
-	sylosui "codeberg.org/Sylos/Sylos/internal/ui"
+	"github.com/Project-Sylos/Sylos-API/pkg/app"
+	"github.com/Project-Sylos/Sylos-API/pkg/config"
+	"github.com/Project-Sylos/Sylos/internal/browser"
+	sylosui "github.com/Project-Sylos/Sylos/internal/ui"
 )
 
 const (

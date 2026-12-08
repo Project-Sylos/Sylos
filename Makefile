@@ -16,8 +16,17 @@ TEST_REPOS := Sylos Sylos-API Migration-Engine Sylos-FS Spectra Go-Path-Linter
 
 .PHONY: build run ui ui/dist ensure-ui-dist release tidy fmt test test-all clean oauth-genkey oauth-encrypt
 
-# Fresh clone: seed embed dist if missing, test siblings, rebuild UI, then link the binary.
-build: ensure-ui-dist test-all ui/dist
+# SKIP_TESTS=1 skips test-all so you can link a binary from a tree that fails
+# unit tests and point it at other scenarios. Example: make build SKIP_TESTS=1
+# release always runs test-all regardless of SKIP_TESTS.
+BUILD_DEPS := ensure-ui-dist ui/dist
+ifneq ($(SKIP_TESTS),1)
+BUILD_DEPS := ensure-ui-dist test-all ui/dist
+endif
+
+# Fresh clone: seed embed dist if missing, test siblings (unless SKIP_TESTS=1), rebuild UI, then link.
+build: $(BUILD_DEPS)
+	@if [ "$(SKIP_TESTS)" = "1" ]; then echo "=== SKIP_TESTS=1: building without test-all ==="; fi
 	go build -ldflags "$(OAUTH_LDFLAGS)" -o $(BIN) ./cmd/sylos
 
 run: build
@@ -45,7 +54,9 @@ ui/dist:
 		exit 1; \
 	fi
 
-release: build
+# Always gate release on test-all (do not honor SKIP_TESTS).
+release: ensure-ui-dist test-all ui/dist
+	go build -ldflags "$(OAUTH_LDFLAGS)" -o $(BIN) ./cmd/sylos
 	mkdir -p $(DIST_DIR)
 	cp $(BIN) $(DIST_DIR)/
 	cd $(DIST_DIR) && zip -q -r $(APP_NAME)-alpha.zip $(APP_NAME)
