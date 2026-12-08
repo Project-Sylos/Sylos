@@ -2,17 +2,21 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/Project-Sylos/Sylos-API/pkg/app"
 	"github.com/Project-Sylos/Sylos-API/pkg/config"
 	"github.com/Project-Sylos/Sylos/internal/browser"
+	"github.com/Project-Sylos/Sylos/internal/osalert"
 	sylosui "github.com/Project-Sylos/Sylos/internal/ui"
 )
 
@@ -34,8 +38,7 @@ func main() {
 		cfg.Runtime.DataDir = *dataDir
 	}
 	if err := cfg.NormalizeRuntime(); err != nil {
-		fmt.Fprintf(os.Stderr, "failed to load config: %v\n", err)
-		os.Exit(1)
+		fatal("", "Sylos could not prepare its data directory.", err)
 	}
 
 	if *port > 0 {
@@ -47,8 +50,7 @@ func main() {
 		var err error
 		staticHandler, err = sylosui.StaticHandler()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "failed to initialize UI static handler: %v\n", err)
-			os.Exit(1)
+			fatal(cfg.Runtime.DataDir, "Sylos could not load the embedded web UI.", err)
 		}
 	}
 
@@ -67,27 +69,65 @@ func main() {
 
 	if !*apiOnly && !*noBrowser {
 		if err := waitUntilReady(ready, errCh, startupTimeout); err != nil {
-			fmt.Fprintf(os.Stderr, "server failed to start: %v\n", err)
 			stop()
-			os.Exit(1)
+			fatal(cfg.Runtime.DataDir, formatListenFailure(cfg.HTTP.Port, err), nil)
 		}
 
 		if err := waitForHealthy(cfg.HTTP.Port); err != nil {
-			fmt.Fprintf(os.Stderr, "server health check failed: %v\n", err)
 			stop()
-			os.Exit(1)
+			fatal(cfg.Runtime.DataDir, "Sylos started but did not become healthy in time.", err)
 		}
 
 		url := fmt.Sprintf("http://localhost:%d/", cfg.HTTP.Port)
 		if err := browser.OpenURL(url); err != nil {
-			fmt.Fprintf(os.Stderr, "failed to open browser (visit %s manually): %v\n", url, err)
+			osalert.Warn(
+				fmt.Sprintf("Sylos is running, but the browser could not be opened automatically.\n\nOpen this URL manually:\n%s\n\nDetails: %v", url, err),
+				cfg.Runtime.DataDir,
+			)
 		}
 	}
 
 	if err := <-errCh; err != nil {
-		fmt.Fprintf(os.Stderr, "server error: %v\n", err)
-		os.Exit(1)
+		fatal(cfg.Runtime.DataDir, formatListenFailure(cfg.HTTP.Port, err), nil)
 	}
+}
+
+func fatal(dataDir, message string, err error) {
+	if err != nil {
+		if strings.TrimSpace(message) == "" {
+			message = err.Error()
+		} else {
+			message = fmt.Sprintf("%s\n\nDetails: %v", message, err)
+		}
+	}
+	osalert.Error(message, dataDir)
+	os.Exit(1)
+}
+
+func formatListenFailure(port int, err error) string {
+	if err == nil {
+		return "Sylos failed to start."
+	}
+	if isAddrInUse(err) {
+		return fmt.Sprintf(
+			"Sylos could not start because port %d is already in use.\n\nAnother Sylos instance may already be running. Stop that process, or start with --port to use a different port.\n\nDetails: %v",
+			port,
+			err,
+		)
+	}
+	return fmt.Sprintf("Sylos failed to start.\n\nDetails: %v", err)
+}
+
+func isAddrInUse(err error) bool {
+	var opErr *net.OpError
+	if errors.As(err, &opErr) {
+		var sysErr *os.SyscallError
+		if errors.As(opErr.Err, &sysErr) {
+			return errors.Is(sysErr.Err, syscall.EADDRINUSE)
+		}
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "address already in use") || strings.Contains(msg, "only one usage of each socket address")
 }
 
 func waitForHealthy(port int) error {
@@ -117,7 +157,7 @@ func waitUntilReady(ready <-chan struct{}, errCh <-chan error, timeout time.Dura
 		return nil
 	case err := <-errCh:
 		if err != nil {
-			return fmt.Errorf("server exited during startup: %w", err)
+			return err
 		}
 		return fmt.Errorf("server exited before becoming ready")
 	case <-timer.C:
