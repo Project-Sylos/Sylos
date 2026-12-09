@@ -24,8 +24,10 @@ By default Sylos:
 - Stores data under `<executable-dir>/data` (portable next to the binary; override with `--data-dir` or `SYLOS_DATA_DIR`)
 - Requires an OS keyring for the install master key
 - Opens a browser when healthy
+- If Sylos is already healthy on that port, a second launch only opens the UI and exits
+- Release packages include an `Open Sylos UI` shortcut to `http://localhost:8086/` (Linux `.desktop`, Windows `.url`). The server must already be running.
 
-First launch walks you through creating an admin account.
+First launch walks you through creating an admin account. Admins can shut down the process from **Settings → Danger zone → Shut down Sylos** (signs out via `POST /api/auth/logout` with `{ "apiShutdown": true }` when they are the last live session).
 
 ### CLI flags
 
@@ -80,11 +82,18 @@ make build     # test-all → ui/dist → bin/sylos
 make run       # build + run
 make test-all  # sibling go test suites only
 make release   # test-all → UI → linux + windows amd64 zips under dist/
-make release-binaries VERSION=0.8.0  # zip only (needs ui/dist; CGO-free cross-compile)
+make release-binaries VERSION=0.8.1  # stage dist/linux + dist/windows, then zip (needs ui/dist)
 make clean
 ```
 
-`make release` / `make release-binaries` produce `sylos-<version>-linux-amd64.zip` and `sylos-<version>-windows-amd64.zip` with `CGO_ENABLED=0` (Windows cross-compile from Linux works). Version comes from an exact git tag (`v0.8.0` → `0.8.0`) or `VERSION=...`.
+`make build` writes `bin/sylos` plus `bin/Open Sylos UI.desktop`.
+
+`make release` / `make release-binaries` stage:
+
+- `dist/linux/` — `sylos` + `Open Sylos UI.desktop`
+- `dist/windows/` — `sylos.exe` + `Open Sylos UI.url`
+
+then zip those into `dist/sylos-<version>-linux-amd64.zip` and `dist/sylos-<version>-windows-amd64.zip` (`CGO_ENABLED=0`; Windows cross-compile from Linux works). Each zip extracts to a folder with the binary and shortcut. Version comes from an exact git tag (`v0.8.1` → `0.8.1`) or `VERSION=...`.
 
 Compile only needs a filled `internal/ui/dist` for `go:embed`. The `ui/` symlink is a local Vite convenience; a release builds assets from the Sylos-UI sibling.
 

@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -45,6 +47,21 @@ func main() {
 		cfg.HTTP.Port = *port
 	}
 
+	uiURL := fmt.Sprintf("http://localhost:%d/", cfg.HTTP.Port)
+
+	// Already-running instance: open the UI and exit instead of failing on bind.
+	if probeSylos(cfg.HTTP.Port) {
+		if !*apiOnly && !*noBrowser {
+			if err := browser.OpenURL(uiURL); err != nil {
+				osalert.Warn(
+					fmt.Sprintf("Sylos is already running, but the browser could not be opened automatically.\n\nOpen this URL manually:\n%s\n\nDetails: %v", uiURL, err),
+					cfg.Runtime.DataDir,
+				)
+			}
+		}
+		os.Exit(0)
+	}
+
 	var staticHandler http.Handler
 	if !*apiOnly {
 		var err error
@@ -70,6 +87,15 @@ func main() {
 	if !*apiOnly && !*noBrowser {
 		if err := waitUntilReady(ready, errCh, startupTimeout); err != nil {
 			stop()
+			if isAddrInUse(err) && probeSylos(cfg.HTTP.Port) {
+				if openErr := browser.OpenURL(uiURL); openErr != nil {
+					osalert.Warn(
+						fmt.Sprintf("Sylos is already running, but the browser could not be opened automatically.\n\nOpen this URL manually:\n%s\n\nDetails: %v", uiURL, openErr),
+						cfg.Runtime.DataDir,
+					)
+				}
+				os.Exit(0)
+			}
 			fatal(cfg.Runtime.DataDir, formatListenFailure(cfg.HTTP.Port, err), nil)
 		}
 
@@ -78,16 +104,26 @@ func main() {
 			fatal(cfg.Runtime.DataDir, "Sylos started but did not become healthy in time.", err)
 		}
 
-		url := fmt.Sprintf("http://localhost:%d/", cfg.HTTP.Port)
-		if err := browser.OpenURL(url); err != nil {
+		if err := browser.OpenURL(uiURL); err != nil {
 			osalert.Warn(
-				fmt.Sprintf("Sylos is running, but the browser could not be opened automatically.\n\nOpen this URL manually:\n%s\n\nDetails: %v", url, err),
+				fmt.Sprintf("Sylos is running, but the browser could not be opened automatically.\n\nOpen this URL manually:\n%s\n\nDetails: %v", uiURL, err),
 				cfg.Runtime.DataDir,
 			)
 		}
 	}
 
 	if err := <-errCh; err != nil {
+		if isAddrInUse(err) && probeSylos(cfg.HTTP.Port) {
+			if !*apiOnly && !*noBrowser {
+				if openErr := browser.OpenURL(uiURL); openErr != nil {
+					osalert.Warn(
+						fmt.Sprintf("Sylos is already running, but the browser could not be opened automatically.\n\nOpen this URL manually:\n%s\n\nDetails: %v", uiURL, openErr),
+						cfg.Runtime.DataDir,
+					)
+				}
+			}
+			os.Exit(0)
+		}
 		fatal(cfg.Runtime.DataDir, formatListenFailure(cfg.HTTP.Port, err), nil)
 	}
 }
@@ -130,22 +166,41 @@ func isAddrInUse(err error) bool {
 	return strings.Contains(msg, "address already in use") || strings.Contains(msg, "only one usage of each socket address")
 }
 
-func waitForHealthy(port int) error {
-	url := fmt.Sprintf("http://127.0.0.1:%d/health", port)
-	client := &http.Client{Timeout: 2 * time.Second}
+type healthPayload struct {
+	Status string `json:"status"`
+	App    string `json:"app"`
+}
 
+func probeSylos(port int) bool {
+	url := fmt.Sprintf("http://127.0.0.1:%d/health", port)
+	client := &http.Client{Timeout: 750 * time.Millisecond}
+	resp, err := client.Get(url)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if err != nil {
+		return false
+	}
+	var payload healthPayload
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return false
+	}
+	return payload.Status == "ok" && payload.App == "sylos"
+}
+
+func waitForHealthy(port int) error {
 	for attempt := 0; attempt < healthPollAttempts; attempt++ {
-		resp, err := client.Get(url)
-		if err == nil {
-			resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return nil
-			}
+		if probeSylos(port) {
+			return nil
 		}
 		time.Sleep(healthPollInterval)
 	}
-
-	return fmt.Errorf("timed out waiting for %s", url)
+	return fmt.Errorf("timed out waiting for http://127.0.0.1:%d/health", port)
 }
 
 func waitUntilReady(ready <-chan struct{}, errCh <-chan error, timeout time.Duration) error {

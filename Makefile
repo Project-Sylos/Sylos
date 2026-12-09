@@ -1,14 +1,19 @@
 APP_NAME := sylos
 UI_DIR := ui
 UI_DIST := internal/ui/dist
-BIN := bin/$(APP_NAME)
+BIN_DIR := bin
+BIN := $(BIN_DIR)/$(APP_NAME)
 DIST_DIR := dist
+DIST_LINUX := $(DIST_DIR)/linux
+DIST_WINDOWS := $(DIST_DIR)/windows
 OAUTH_ENV := oauth.env
 OAUTH_KEY := oauth.key
 PARENT := $(abspath ..)
 # Release zip version (no leading v). Override: make release VERSION=0.8.0
 # Prefer an exact git tag when present (v0.8.0 → 0.8.0).
 VERSION ?= $(shell git describe --tags --exact-match 2>/dev/null | sed 's/^v//' || echo dev)
+LINUX_ZIP_ROOT := $(APP_NAME)-$(VERSION)-linux-amd64
+WINDOWS_ZIP_ROOT := $(APP_NAME)-$(VERSION)-windows-amd64
 
 # Reveal enc: values from oauth.env using oauth.key for -ldflags bake.
 OAUTH_CMD := go run ../Sylos-API/cmd/oauthenv
@@ -28,9 +33,14 @@ BUILD_DEPS := ensure-ui-dist test-all ui/dist
 endif
 
 # Fresh clone: seed embed dist if missing, test siblings (unless SKIP_TESTS=1), rebuild UI, then link.
+# Puts the Linux binary and Open Sylos UI.desktop together under bin/ for local testing.
 build: $(BUILD_DEPS)
 	@if [ "$(SKIP_TESTS)" = "1" ]; then echo "=== SKIP_TESTS=1: building without test-all ==="; fi
+	@mkdir -p $(BIN_DIR)
 	go build -ldflags "$(OAUTH_LDFLAGS)" -o $(BIN) ./cmd/sylos
+	cp "packaging/Open Sylos UI.desktop" "$(BIN_DIR)/Open Sylos UI.desktop"
+	chmod +x "$(BIN_DIR)/Open Sylos UI.desktop"
+	@echo "wrote $(BIN) and $(BIN_DIR)/Open Sylos UI.desktop"
 
 run: build
 	./$(BIN)
@@ -60,15 +70,29 @@ ui/dist:
 # Always gate release on test-all (do not honor SKIP_TESTS).
 release: ensure-ui-dist test-all ui/dist release-binaries
 
-# Cross-compile CGO-free Linux/Windows amd64 zips into dist/. Requires ui/dist.
+# Cross-compile CGO-free Linux/Windows amd64 packages into dist/{linux,windows}/,
+# then zip each folder. Requires ui/dist.
+#   dist/linux/   -> sylos + Open Sylos UI.desktop
+#   dist/windows/ -> sylos.exe + Open Sylos UI.url
+# Unzipping yields <zip-root>/{binary, shortcut}.
 release-binaries:
-	@mkdir -p $(DIST_DIR)
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "$(OAUTH_LDFLAGS)" -o $(DIST_DIR)/$(APP_NAME)-linux-amd64 ./cmd/sylos
-	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "$(OAUTH_LDFLAGS)" -o $(DIST_DIR)/$(APP_NAME)-windows-amd64.exe ./cmd/sylos
-	cd $(DIST_DIR) && zip -q -j $(APP_NAME)-$(VERSION)-linux-amd64.zip $(APP_NAME)-linux-amd64
-	cd $(DIST_DIR) && zip -q -j $(APP_NAME)-$(VERSION)-windows-amd64.zip $(APP_NAME)-windows-amd64.exe
-	@echo "wrote $(DIST_DIR)/$(APP_NAME)-$(VERSION)-linux-amd64.zip"
-	@echo "wrote $(DIST_DIR)/$(APP_NAME)-$(VERSION)-windows-amd64.zip"
+	rm -rf $(DIST_LINUX) $(DIST_WINDOWS) $(DIST_DIR)/$(LINUX_ZIP_ROOT) $(DIST_DIR)/$(WINDOWS_ZIP_ROOT)
+	mkdir -p $(DIST_LINUX) $(DIST_WINDOWS)
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "$(OAUTH_LDFLAGS)" -o $(DIST_LINUX)/$(APP_NAME) ./cmd/sylos
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "$(OAUTH_LDFLAGS)" -o $(DIST_WINDOWS)/$(APP_NAME).exe ./cmd/sylos
+	cp "packaging/Open Sylos UI.desktop" "$(DIST_LINUX)/Open Sylos UI.desktop"
+	cp "packaging/Open Sylos UI.url" "$(DIST_WINDOWS)/Open Sylos UI.url"
+	chmod +x "$(DIST_LINUX)/$(APP_NAME)" "$(DIST_LINUX)/Open Sylos UI.desktop"
+	rm -f $(DIST_DIR)/$(LINUX_ZIP_ROOT).zip $(DIST_DIR)/$(WINDOWS_ZIP_ROOT).zip
+	cp -a $(DIST_LINUX) $(DIST_DIR)/$(LINUX_ZIP_ROOT)
+	cp -a $(DIST_WINDOWS) $(DIST_DIR)/$(WINDOWS_ZIP_ROOT)
+	cd $(DIST_DIR) && zip -q -r $(LINUX_ZIP_ROOT).zip $(LINUX_ZIP_ROOT)
+	cd $(DIST_DIR) && zip -q -r $(WINDOWS_ZIP_ROOT).zip $(WINDOWS_ZIP_ROOT)
+	rm -rf $(DIST_DIR)/$(LINUX_ZIP_ROOT) $(DIST_DIR)/$(WINDOWS_ZIP_ROOT)
+	@echo "wrote $(DIST_LINUX)/ (binary + .desktop)"
+	@echo "wrote $(DIST_WINDOWS)/ (binary + .url)"
+	@echo "wrote $(DIST_DIR)/$(LINUX_ZIP_ROOT).zip"
+	@echo "wrote $(DIST_DIR)/$(WINDOWS_ZIP_ROOT).zip"
 
 # Create oauth.key (32-byte hex). Intended to be committed with oauth.env.
 oauth-genkey:
@@ -123,4 +147,4 @@ test-all:
 	echo "test-all: all repos passed."
 
 clean:
-	rm -rf $(BIN) $(UI_DIST) $(DIST_DIR)
+	rm -rf $(BIN_DIR) $(UI_DIST) $(DIST_DIR)

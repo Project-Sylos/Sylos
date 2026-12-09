@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Open Sylos UI
+Comment=Open the local Sylos web UI (Sylos must already be running)
+Exec=xdg-open http://localhost:8086/
+Icon=text-html
+Terminal=false
+Categories=Network;
+StartupNotify=false
